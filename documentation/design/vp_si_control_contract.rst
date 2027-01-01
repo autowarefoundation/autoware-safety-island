@@ -134,7 +134,8 @@ The selected arrival watchdog is separate. Native Autoware trajectories
 have no session/cycle; SI checks progress of their header stamps instead,
 without inventing an Autoware producer identity, and latches SI_STOP for a
 trajectory shorter than the follower's minimum point count or with any field
-the follower consumes non-finite.
+the follower consumes non-finite. Consecutive points at the same place count as
+one, the slowest of them, because the follower interpolates over the arc length.
 
 SI publishes through **one supervised DDS command output** for all three
 configurations. The wire contract must carry a unique SI session and

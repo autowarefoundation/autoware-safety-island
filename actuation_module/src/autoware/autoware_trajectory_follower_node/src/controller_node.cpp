@@ -14,6 +14,7 @@
 // limitations under the License.
 
 #include "autoware/trajectory_follower_node/controller_node.hpp"
+#include "autoware/trajectory_follower_node/trajectory_ingress.hpp"
 #include "autoware/mpc_lateral_controller/mpc_lateral_controller.hpp"
 #include "autoware/pid_longitudinal_controller/pid_longitudinal_controller.hpp"
 #include <autoware/trajectory_follower_base/lateral_controller_base.hpp>
@@ -392,7 +393,13 @@ void Controller::callbackTrajectory(const TrajectoryMsg_Raw* msg, void* arg) {
   }
 
   // Copy the loaned DDS sample; the follower only consumes the points and stamp.
-  controller->current_trajectory_ = TrajectoryMsg(msg);  // Copy the entire message
+  TrajectoryMsg trajectory(msg);  // Copy the entire message
+  mergeCoincidentPoints(trajectory.points);
+  if (trajectory.points.size() < vp_reference::kMinFollowerPoints) {
+    controller->latchFault("invalid autoware trajectory");
+    return;
+  }
+  controller->current_trajectory_ = std::move(trajectory);
   // TrajectoryMsg deep-copies points but its `header = msg->header` shallow-copies
   // the loaned char* frame_id, which dds_return_loan() frees once this callback
   // returns — see callbackOdometry. Only the points/header.stamp are consumed, so
