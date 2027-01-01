@@ -3,14 +3,27 @@
 
 #include "autoware/trajectory_follower_node/candidate_identity.hpp"
 #include "autoware/trajectory_follower_node/startup_config.hpp"
+#include "autoware/trajectory_follower_node/trajectory_ingress.hpp"
 
 #include <cassert>
 #include <cstdlib>
 #include <initializer_list>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 using namespace autoware::motion::control::trajectory_follower_node;
+
+namespace
+{
+// The members of a trajectory point that mergeCoincidentPoints() reads.
+struct Point
+{
+  struct {struct {double x, y;} position;} pose;
+  float longitudinal_velocity_mps;
+};
+Point at(double x, float v) {return {{{x, 0.0}}, v};}
+}  // namespace
 
 int main()
 {
@@ -136,4 +149,25 @@ int main()
   assert(autoware.check({2, 10}) == CandidateCheck::DUPLICATE);
   assert(autoware.check({2, 9}) == CandidateCheck::REGRESSION);
   assert(autoware.check({3, 0}) == CandidateCheck::ACCEPT);
+
+  // Points at the same place are merged: at the start, in the middle, at the end.
+  std::vector<Point> path{at(0, 5), at(0, 5), at(1, 5), at(2, 5), at(2, 5), at(3, 5), at(3, 0)};
+  mergeCoincidentPoints(path);
+  assert(path.size() == 4);
+  for (std::size_t i = 0; i < path.size(); ++i) {
+    assert(path[i].pose.position.x == static_cast<double>(i));
+  }
+  assert(path[2].longitudinal_velocity_mps == 5.0f);
+  assert(path[3].longitudinal_velocity_mps == 0.0f);  // the stop is not lost
+  // A healthy trajectory is unchanged, also one that goes backwards.
+  path = {at(0, -1), at(-0.1, -1), at(-0.2, 0)};
+  mergeCoincidentPoints(path);
+  assert(path.size() == 3 && path[2].pose.position.x == -0.2);
+  // All at one place: too short for the follower, which the caller rejects.
+  path = {at(4, 1), at(4, 1), at(4, 1)};
+  mergeCoincidentPoints(path);
+  assert(path.size() == 1);
+  path.clear();
+  mergeCoincidentPoints(path);
+  assert(path.empty());
 }
