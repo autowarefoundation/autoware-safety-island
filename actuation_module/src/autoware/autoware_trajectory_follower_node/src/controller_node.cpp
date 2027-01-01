@@ -275,6 +275,10 @@ void Controller::callbackSteeringStatus(const SteeringReportMsg* msg, void* arg)
 
   // Put data into state pointers
   Controller* controller = static_cast<Controller*>(arg);
+  if (!supervision::usableFeedback({msg->steering_tire_angle})) {
+    log_warn_throttle("Steering report ignored: not finite");
+    return;
+  }
   controller->current_steering_ = *msg;
   controller->has_steering_ = true;
   controller->watch_steering_.note(Clock::monotonic());
@@ -306,6 +310,14 @@ void Controller::callbackOdometry(const OdometryMsg* msg, void* arg) {
 
   // Put data into state pointers
   Controller* controller = static_cast<Controller*>(arg);
+  const auto & pose = msg->pose.pose;
+  if (!supervision::usableFeedback(
+      {pose.position.x, pose.position.y, pose.position.z, pose.orientation.x, pose.orientation.y,
+        pose.orientation.z, pose.orientation.w, msg->twist.twist.linear.x}))
+  {
+    log_warn_throttle("Odometry ignored: not finite");
+    return;
+  }
   controller->current_odometry_ = *msg;
   // *msg is a shallow copy of a CycloneDDS loaned sample: its char* members
   // (header.frame_id, child_frame_id) point into storage the subscriber returns
@@ -337,6 +349,10 @@ void Controller::callbackAcceleration(const AccelWithCovarianceStampedMsg* msg, 
 
   // Put data into state pointers
   Controller* controller = static_cast<Controller*>(arg);
+  if (!supervision::usableFeedback({msg->accel.accel.linear.x})) {
+    log_warn_throttle("Acceleration ignored: not finite");
+    return;
+  }
   controller->current_accel_ = *msg;
   // Drop the loaned char* string (header.frame_id) before dds_return_loan() runs
   // — see callbackOdometry; only the numeric accel fields are consumed.
