@@ -332,6 +332,38 @@ if(BUILD_TEST STREQUAL "1")
         VERBATIM
     )
 
+    # The real controller node, MPC and PID in simulated time, with only DDS
+    # replaced (test/controller/shadow): each test/controller/test_*.cpp is
+    # one program of scenarios.
+    add_library(controller_harness OBJECT
+        ${ACTUATION_DIR}/test/controller/controller_harness.cpp
+        ${APP_SOURCES}
+    )
+    target_include_directories(controller_harness BEFORE PUBLIC
+        ${ACTUATION_DIR}/test/controller/shadow
+        ${ACTUATION_DIR}/test/controller
+        ${ACTUATION_DIR}/include
+        ${CMAKE_CURRENT_BINARY_DIR}/generated
+        ${CYCLONEDDS_INCLUDE_DIR}
+        ${EIGEN3_INCLUDE_DIR}
+        ${APP_INCLUDE_DIRS}
+    )
+    target_link_libraries(controller_harness PUBLIC autoware_msgs pthread)
+    target_compile_options(controller_harness PRIVATE
+        -Wall -Wextra -Wno-unused-parameter -fexceptions -frtti)
+    file(GLOB CONTROLLER_TESTS CONFIGURE_DEPENDS ${ACTUATION_DIR}/test/controller/test_*.cpp)
+    foreach(source ${CONTROLLER_TESTS})
+        get_filename_component(name ${source} NAME_WE)
+        add_executable(${name} ${source})
+        target_link_libraries(${name} PRIVATE controller_harness)
+        target_compile_options(${name} PRIVATE -Wall -Wextra)
+        add_custom_command(TARGET ${name} POST_BUILD
+            COMMAND ${name}
+            COMMENT "Running ${name}"
+            VERBATIM
+        )
+    endforeach()
+
     # ---- Host-compiled si_channel unit test (Task 6) ----
     # si_channel.h/.c is deliberately pure C (no FreeRTOS, no OpenAMP) so the
     # rpmsg-si message parsing/formatting/fault-latch logic can be exercised

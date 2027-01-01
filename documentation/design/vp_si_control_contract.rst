@@ -136,6 +136,11 @@ without inventing an Autoware producer identity, and latches SI_STOP for a
 trajectory shorter than the follower's minimum point count or with any field
 the follower consumes non-finite.
 
+A steering report, odometry or acceleration sample in which a value the SI
+consumes is not finite is ignored and logged. It does not refresh its watchdog,
+so a single one changes nothing and a lasting failure latches ``SI_STOP`` after
+that source's timeout; before the first usable sample the SI publishes ``HOLD``.
+
 SI publishes through **one supervised DDS command output** for all three
 configurations. The wire contract must carry a unique SI session and
 output sequence so the test rig can distinguish the normal request from

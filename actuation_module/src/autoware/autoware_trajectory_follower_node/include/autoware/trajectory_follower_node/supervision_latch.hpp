@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 
 namespace autoware::motion::control::trajectory_follower_node
@@ -208,6 +209,22 @@ private:
 };
 
 /// Actuation envelope an approved command must stay inside.
+/// Whether a feedback sample can be used: each of its values that the SI
+/// consumes is a number. One that cannot is ignored: it neither replaces the
+/// last good sample nor refreshes its watchdog, which owns the stop. Passed on,
+/// a NaN steering report makes every MPC cycle fail while the previous steering
+/// is still published as NORMAL, and a single NaN speed or acceleration stays
+/// in the PID's filters, so that no later re-enable can succeed.
+inline bool usableFeedback(std::initializer_list<double> values)
+{
+  for (const double v : values) {
+    if (!std::isfinite(v)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 struct Envelope
 {
   double max_steering_rad;

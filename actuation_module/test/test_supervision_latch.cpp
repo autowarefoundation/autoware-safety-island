@@ -11,6 +11,7 @@ using autoware::motion::control::trajectory_follower_node::supervision::Envelope
 using autoware::motion::control::trajectory_follower_node::supervision::ReenableRequest;
 using autoware::motion::control::trajectory_follower_node::supervision::SourceWatch;
 using autoware::motion::control::trajectory_follower_node::supervision::envelopeViolation;
+using autoware::motion::control::trajectory_follower_node::supervision::usableFeedback;
 using autoware::motion::control::trajectory_follower_node::supervision::SupervisionState;
 using autoware::motion::control::trajectory_follower_node::supervision::siSessionFromClock;
 using autoware::motion::control::trajectory_follower_node::supervision::stopRampVelocity;
@@ -86,6 +87,11 @@ int main()
   const uint32_t si_b = siSessionFromClock(1790784948.002);
   assert(si_a != 0 && si_b != 0 && si_a != si_b);
   assert(siSessionFromClock(0.0) == 1);  // zero maps to the nonzero sentinel
+
+  // Feedback: one value that is no number makes the sample unusable.
+  assert(usableFeedback({0.0, -1.5, 1e9}));
+  assert(!usableFeedback({std::nan("")}));
+  assert(!usableFeedback({0.0, std::numeric_limits<double>::infinity()}));
 
   // Envelope: inside passes; each bound fails on its own; NaN and inf fail.
   const Envelope lim{0.6, 60.0, 6.0};
