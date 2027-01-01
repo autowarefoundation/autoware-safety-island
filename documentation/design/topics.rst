@@ -94,7 +94,9 @@ does not run alongside it (:doc:`../user_guide/open_ad_kit`).
 
 ``/control/safety_island/reenable`` is the explicit re-enable of a latched
 ``SI_STOP``: the SI resumes NORMAL only when every source is fresh within
-``reenable_window_s`` (default 5 s) of a ``data: true`` press. Nothing in the
+``reenable_window_s`` (default 5 s) of a ``data: true`` press. A fault that
+begins after the press drops it, whatever its reason; the faults it answered do
+not, in whichever order their sources recover. Nothing in the
 classic demo publishes it, so a latched demo SI stays stopped until someone
 does, for example::
 

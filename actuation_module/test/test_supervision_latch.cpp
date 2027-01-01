@@ -69,6 +69,18 @@ int main()
   assert(!rq.expireIfOld(307.0, 5.0) && rq.pending);
   rq.clear();
   assert(!rq.pending);
+  // A fault that began after the press drops it, one from before does not.
+  rq.request(400.0);
+  rq.dropIfOlderThan(399.0);
+  rq.dropIfOlderThan(400.0);
+  assert(rq.pending);
+  rq.dropIfOlderThan(400.1);
+  assert(!rq.pending);
+  rq.dropIfOlderThan(500.0);
+  assert(!rq.pending);
+  SourceWatch silent;
+  silent.note(10.0);
+  assert(silent.stale(11.5, 1.0) && silent.staleSince(1.0) == 11.0);
   // Through the latch: an expired press leaves the stop in place even when
   // every source is fresh later.
   SupervisionState late;
