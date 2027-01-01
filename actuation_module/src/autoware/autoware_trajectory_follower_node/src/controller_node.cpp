@@ -681,9 +681,10 @@ void Controller::callbackTimerControl()
   // from the source-loss moment itself (vp_si_control_contract).
   const char * stale_reason = nullptr;
   double stale_age = 0.0;
+  double stale_began = 0.0;
   const bool was_latched = supervision_.latched;
-  if (supervisorStaleReason(now, &stale_reason, &stale_age)) {
-    latchFault(std::string(stale_reason));
+  if (supervisorStaleReason(now, &stale_reason, &stale_age, &stale_began)) {
+    latchFault(std::string(stale_reason), stale_began);
     if (!was_latched) {
       // Edge-only detail; the continuing state is logged by latchFault at
       // most when the reason changes. A per-tick line here would flood the
@@ -886,7 +887,7 @@ void Controller::publishControlCommand(
     supervision::Decision::NORMAL, supervision::SelectedSource::FOLLOWER, out);
 }
 
-void Controller::latchFault(const std::string & why)
+void Controller::latchFault(const std::string & why, double began)
 {
   if (!supervision_.latched) {
     supervision_.latch(why);
@@ -897,51 +898,51 @@ void Controller::latchFault(const std::string & why)
       watch_odom_, Clock::monotonic(), source_timeout_ego_, supervision::StopRamp::Clock::now());
     log_warn("SI_STOP latched: %s (fault_id %u)", why.c_str(), supervision_.fault_id);
     reenable_.clear();  // a fault invalidates an earlier re-enable request
-  } else if (supervision_.reason != why) {
+    return;
+  }
+  // A fault that began after the operator's press, also one with the same
+  // reason, must not be cleared by it. One that began before the press and is
+  // only now reported (the source in front of it recovered) was answered.
+  reenable_.dropIfOlderThan(began);
+  if (supervision_.reason != why) {
     supervision_.reason = why;
-    // A different fault than the one the operator's press answered: the press
-    // predates it, so it must not clear it.
-    reenable_.clear();
     log_warn_throttle("SI_STOP continues: %s (fault_id %u)", why.c_str(), supervision_.fault_id);
   }
 }
 
-bool Controller::supervisorStaleReason(double now, const char ** reason_out, double * age_out) const
+bool Controller::supervisorStaleReason(
+  double now, const char ** reason_out, double * age_out, double * began_out) const
 {
   struct Check {
     const supervision::SourceWatch * watch;
     double timeout;
     const char * name;
   };
-  const Check feedback[] = {
+  const bool vp = supervision_mode_ == supervision::Mode::VP_CONTROL;
+  const Check checks[] = {
     {&watch_odom_, source_timeout_ego_, "odometry"},
     {&watch_accel_, source_timeout_ego_, "acceleration"},
     {&watch_steering_, source_timeout_steering_, "steering report"},
     {&watch_opmode_, source_timeout_opmode_, "operation mode"},
     {&watch_heartbeat_, source_timeout_heartbeat_, "vp heartbeat"},
+    {vp ? &watch_vp_cmd_ : &watch_candidate_, source_timeout_candidate_,
+      vp ? "vp command" : "trajectory"},
   };
-  for (const auto & check : feedback) {
-    if (check.watch->stale(now, check.timeout)) {
+  *reason_out = nullptr;
+  for (const auto & check : checks) {
+    if (!check.watch->stale(now, check.timeout)) {
+      continue;
+    }
+    const double since = check.watch->staleSince(check.timeout);
+    if (!*reason_out) {
       *reason_out = check.name;
       *age_out = check.watch->ageSec(now);
-      return true;
+      *began_out = since;
+    } else {
+      *began_out = std::max(*began_out, since);
     }
   }
-  if (supervision_mode_ == supervision::Mode::VP_CONTROL) {
-    if (watch_vp_cmd_.stale(now, source_timeout_candidate_)) {
-      *reason_out = "vp command";
-      *age_out = watch_vp_cmd_.ageSec(now);
-      return true;
-    }
-  } else {
-    if (watch_candidate_.stale(now, source_timeout_candidate_)) {
-      *reason_out = "trajectory";
-      *age_out = watch_candidate_.ageSec(now);
-      return true;
-    }
-  }
-  *reason_out = nullptr;
-  return false;
+  return *reason_out != nullptr;
 }
 
 bool Controller::allSourcesFresh(double now) const

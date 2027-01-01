@@ -209,8 +209,13 @@ private:
   // First fault of the current control cycle (tentative): the SI_STOP is
   // published by the control timer, so detection→brake is measured from the
   // tick that declared the fault.
-  void latchFault(const std::string & why);
-  bool supervisorStaleReason(double now, const char ** reason_out, double * age_out) const;
+  // `began` is when the fault began (monotonic): an operator re-enable request
+  // older than that is dropped, as it did not answer this fault.
+  void latchFault(const std::string & why, double began);
+  void latchFault(const std::string & why) {latchFault(why, Clock::monotonic());}
+  // The first stale source, and when the last of all stale ones became stale.
+  bool supervisorStaleReason(
+    double now, const char ** reason_out, double * age_out, double * began_out) const;
   bool allSourcesFresh(double now) const;
   void publishApprovedRequest(
     supervision::Decision decision, supervision::SelectedSource source,

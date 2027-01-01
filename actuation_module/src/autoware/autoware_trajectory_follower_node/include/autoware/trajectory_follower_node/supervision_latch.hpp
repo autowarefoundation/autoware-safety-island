@@ -112,6 +112,16 @@ struct ReenableRequest
 
   void clear() {pending = false;}
 
+  /// Drops a pending request that a fault which began at `fault_began` came
+  /// after: the press did not answer that fault. One the operator already saw
+  /// does not drop it, whichever of several faults is reported at the moment.
+  void dropIfOlderThan(double fault_began)
+  {
+    if (pending && fault_began > requested_at) {
+      pending = false;
+    }
+  }
+
   /// Drops a pending request older than `window_s`. True when it expired on
   /// this call.
   bool expireIfOld(double now, double window_s)
@@ -166,6 +176,12 @@ public:
   {
     const double last = last_arrival_.load(std::memory_order_relaxed);
     return last >= 0.0 && (now - last) > timeout_sec;
+  }
+
+  /// When a source that is stale() became so.
+  double staleSince(double timeout_sec) const
+  {
+    return last_arrival_.load(std::memory_order_relaxed) + timeout_sec;
   }
 
 private:
